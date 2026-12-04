@@ -4,6 +4,13 @@ All notable changes to Scenetest are documented here.
 
 ---
 
+## 2026-12-04 — monorepo 0.20.1 · @scenetest/receiver 0.12.1
+
+### @scenetest/receiver 0.12.1
+* Bumps `hono` to `^4.13.23` and `@hono/node-server` to `^2.1.11`. The receiver API is unchanged. `@hono/node-server` 2 requires Node 20 or later. ([#264](https://github.com/scenetest/scenetest-js/pull/264))
+
+---
+
 ## 2026-11-27 — monorepo 0.20.0 · @scenetest/scenes 0.19.0
 
 **The Chromium sandbox is on by default.** Playwright launches Chromium without its sandbox. Scenetest now turns the sandbox on unless it runs as root, so an exploit in the browser under test stays inside the browser.
