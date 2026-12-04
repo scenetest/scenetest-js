@@ -71,7 +71,7 @@
   "devDependencies": {
     "@tanstack/intent": "^0.0.41",
     "typescript": "^5.3.3",
-    "vite": "^6.4.6",
+    "vite": "^7.3.7",
     "vitest": "^4.1.12",
     "@types/react": "^18.0.0",
     "react": "^18.3.0",
