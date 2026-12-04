@@ -39,13 +39,13 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@hono/node-server": "^1.13.7",
+    "@hono/node-server": "^2.1.11",
     "@scenetest/protocol": "workspace:*",
-    "hono": "^4.6.0"
+    "hono": "^4.13.23"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "typescript": "^5.3.3",
-    "vitest": "^4.1.4"
+    "vitest": "^4.1.12"
   }
 }
