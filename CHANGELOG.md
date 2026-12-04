@@ -4,10 +4,13 @@ All notable changes to Scenetest are documented here.
 
 ---
 
-## 2026-12-04 — monorepo 0.20.1 · @scenetest/receiver 0.12.1
+## 2026-12-04 — monorepo 0.20.1 · @scenetest/receiver 0.12.1, @scenetest/scenes 0.19.1
 
 ### @scenetest/receiver 0.12.1
 * Bumps `hono` to `^4.13.23` and `@hono/node-server` to `^2.1.11`. The receiver API is unchanged. `@hono/node-server` 2 requires Node 20 or later. ([#264](https://github.com/scenetest/scenetest-js/pull/264))
+
+### @scenetest/scenes 0.19.1
+* Bumps `glob` from 11 to 15. glob 11 pulled in a minimatch with a denial-of-service bug in pattern expansion, fixed in minimatch 11.0.1. Scene discovery and actor loading behave the same, and the Node requirement is unchanged (20, or 22 and later).
 
 ---
 
