@@ -13,7 +13,7 @@
   "dependencies": {
     "@scenetest/checks": "workspace:*",
     "@tanstack/react-router": "^1.167.0",
-    "@tanstack/react-start": "^1.167.0",
+    "@tanstack/react-start": "^1.168.60",
     "highlight.js": "^11.11.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
