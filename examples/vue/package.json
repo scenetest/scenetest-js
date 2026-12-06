@@ -15,7 +15,7 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.0",
     "typescript": "^5.3.3",
-    "vite": "^6.4.6",
+    "vite": "^7.3.7",
     "@scenetest/vite-plugin": "workspace:*",
     "vue-tsc": "^2.2.0"
   }
