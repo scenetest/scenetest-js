@@ -197,14 +197,7 @@ export async function runSwarm(
     const taskPromises = tasks.map(async (task) => {
       await semaphore.acquire()
       try {
-        // Wait for this specific team to be available
-        // (in swarm mode we bypass the normal acquire flow and
-        //  coordinate at the task level)
-        while (true) {
-          const acquired = teamManager.acquire()
-          if (acquired === task.teamIndex) break
-          // We got a different team, release it
-          if (acquired !== null) teamManager.release(acquired)
+        while (!teamManager.acquireIndex(task.teamIndex)) {
           await new Promise((r) => setTimeout(r, 50))
         }
 
