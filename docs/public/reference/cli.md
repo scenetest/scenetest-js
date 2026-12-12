@@ -19,6 +19,7 @@ scenetest --swarm              # Run swarm mode (all teams, all scenes)
 | `scenetest init` | Create the `scenetest/` folder structure (`--force` overwrites) |
 | `scenetest prompt <type>` | Generate an LLM prompt for teams or seed data (`teams`, `seeds`, `both`) |
 | `scenetest teams` | List the configured actor teams (`--json` for machine output) |
+| `scenetest merge-reports <dir>` | Join the JSON reports of `--shard` runs into one report (see [Sharding](#sharding)) |
 
 ## Browsers
 
@@ -61,6 +62,7 @@ itself resolves, so the builds it downloads are the ones your scenes launch.
 | `--no-keyboard-actor` | Disable keyboard-only actor rotation (keyboard navigation is ON by default) |
 | `--fuzzy-fingers` | Enable fuzzy-finger touch simulation (imprecise human touch, ~1 in 5 clicks miss) |
 | `--swarm` | Force swarm mode — run all teams against all scenes to classify failures |
+| `--shard <index>/<total>` | Run one share of the scenes, such as `2/4` (see [Sharding](#sharding)) |
 
 ## Configuration File
 
@@ -419,6 +421,83 @@ scenetest --swarm
 
 **Auto-trigger:** When a scene fails N consecutive times (default: 5), swarm mode activates automatically to diagnose whether failures are broken, flaky, or seed-data edge cases.
 
+## Sharding
+
+`--shard <index>/<total>` runs one share of the scenes. Use it to split a suite
+across CI jobs, where each job has its own app and database. `index` counts from
+1, so `--shard 1/4` through `--shard 4/4` cover the suite.
+
+The runner sorts the scene files by path, loads them, and deals the scenes out
+one at a time: the first scene goes to shard 1, the second to shard 2, and so on.
+Every job sees the same files in the same order, so each scene lands in exactly
+one shard. The split works on scenes, not files, so one file's scenes can run in
+different shards.
+
+`--shard` applies to whatever set of scenes would otherwise run. It composes with
+explicit scene files, with `--team`, and with `--swarm`, which then swarms only
+the shard's scenes. `merge-reports` does not join swarm reports.
+
+If a shard has no scenes, it still writes a report and exits 0. The merge then
+sees every shard.
+
+A shard's report file name carries the shard, such as
+`report-2026-01-15T10-30-45-123Z-shard-2of4.json`, so the reports of different
+jobs do not collide in one directory. The report also records `shard: { index,
+total }`.
+
+### Merging shard reports
+
+`scenetest merge-reports <dir>` reads every `report-*.json` file in `<dir>` and
+writes one report that covers the whole suite:
+
+```bash
+scenetest merge-reports ./scenetest-reports
+scenetest merge-reports ./scenetest-reports --out merged.json
+```
+
+- The merged report lists the scenes of every shard, ordered by file, line and
+  name, and recomputes the summary. Its `duration` is the longest shard's, and
+  `shards` lists the shard reports it joined.
+- Swarm reports and earlier merged reports in `<dir>` are skipped.
+- If a shard report is missing, appears twice, or disagrees on the total, the
+  command prints the problem, writes no report and exits 1. A report without a
+  shard in `<dir>` is the same kind of error.
+- If the merged run failed, or a shard was stopped before every scene ran, the
+  command writes the report and exits 1.
+- Without `--out`, the report goes to `<dir>/report-merged-<timestamp>.json`.
+
+### CI matrix example
+
+```yaml
+# GitHub Actions
+jobs:
+  scenes:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      # … check out, install, start the app …
+      - run: pnpm exec scenetest --shard ${{ matrix.shard }}/4 --report scenetest-reports
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenetest-shard-${{ matrix.shard }}
+          path: scenetest-reports/report-*.json
+
+  merge:
+    needs: scenes
+    if: always()
+    steps:
+      # … check out, install …
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scenetest-shard-*
+          path: scenetest-reports
+          merge-multiple: true
+      - run: pnpm exec scenetest merge-reports scenetest-reports
+```
+
 ## Reports
 
 Reports are written to `./scenetest-reports/` by default with timestamped filenames:
@@ -540,3 +619,4 @@ sinks.
 | 0 | All scenes completed, all assertions passed |
 | 1 | One or more scenes failed or timed out |
 | 1 | Configuration error or missing teams |
+| 1 | `merge-reports`: a shard report is missing, duplicated or mismatched, a shard was stopped, or the merged run failed |

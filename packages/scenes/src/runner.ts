@@ -3,7 +3,7 @@ import { glob } from 'glob'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import path from 'path'
-import type { ScenetestConfig, ResolvedTeam, TeamConfig, TeamMeta, RunReport, SceneReport, RegisteredScene } from './types.js'
+import type { ScenetestConfig, ResolvedTeam, TeamConfig, TeamMeta, RunReport, SceneReport, RegisteredScene, ShardInfo } from './types.js'
 import { TeamManager } from './team-manager.js'
 import { DeviceRotation } from './devices.js'
 import { resolveContextOptions } from './permissions.js'
@@ -15,9 +15,11 @@ import { importFile } from './loader.js'
 import { loadMarkdownScene } from './markdown-scene.js'
 import { SwarmTrigger, runSwarm } from './swarm.js'
 import { registerBuiltinMacros, registerSelectedMacros } from './builtin-macros.js'
-import { DashboardReporter, setDashboardReporter, dashboardSend } from './dashboard-reporter.js'
+import { DashboardReporter, setDashboardReporter, dashboardSend, currentRunId } from './dashboard-reporter.js'
 import { tick as soundTick, fail as soundFail } from './sound.js'
 import type { RunController } from './run-controller.js'
+import { selectShard } from './shard.js'
+import { summarize } from './summarize.js'
 
 function sceneRelativePath(file: string): string {
   return path.relative(path.join(process.cwd(), 'scenetest', 'scenes'), file)
@@ -206,6 +208,7 @@ export class SceneRunner {
   private teamManager: TeamManager
   private swarmTrigger: SwarmTrigger | null = null
   private controller: RunController | null = null
+  private shard: ShardInfo | null = null
 
   constructor(private config: ScenetestConfig, teams: ResolvedTeam[]) {
     this.teamManager = new TeamManager(teams)
@@ -258,6 +261,11 @@ export class SceneRunner {
     this.controller = controller
   }
 
+  /** Keep only one shard of the scenes that `loadScenes()` registers. */
+  setShard(shard: ShardInfo): void {
+    this.shard = shard
+  }
+
   /**
    * Initialize the browser
    */
@@ -299,6 +307,12 @@ export class SceneRunner {
         // Dynamic import of scene file
         await importFile(file)
       }
+    }
+
+    if (this.shard) {
+      const loaded = sceneRegistry.length
+      sceneRegistry.splice(0, loaded, ...selectShard(sceneRegistry, this.shard))
+      console.log(`Shard ${this.shard.index}/${this.shard.total}: ${sceneRegistry.length} of ${loaded} scene(s)`)
     }
   }
 
@@ -534,32 +548,16 @@ export class SceneRunner {
       await this.config.afterAll()
     }
 
-    // Build summary
-    const totalAssertions = sceneReports.reduce((sum, r) => sum + r.assertions.length, 0)
-    const passedAssertions = sceneReports.reduce(
-      (sum, r) => sum + r.assertions.filter((a) => a.result).length,
-      0
-    )
-    const failedAssertions = totalAssertions - passedAssertions
-    const totalWarnings = sceneReports.reduce((sum, r) => sum + r.warnings.length, 0)
-    const totalConsoleErrors = sceneReports.reduce((sum, r) => sum + r.consoleErrors.length, 0)
-
+    // A run:stop broke the scene loop early — the summary still reflects
+    // everything that ran, and `cancelled` marks why the run ended.
+    const cancelled = this.controller?.isStopped ?? false
     const report: RunReport = {
       timestamp: new Date().toISOString(),
       duration: Date.now() - start,
       scenes: sceneReports,
-      summary: {
-        scenes: sceneReports.length,
-        completed: sceneReports.filter((r) => r.status === 'completed').length,
-        failed: sceneReports.filter((r) => r.status !== 'completed').length,
-        assertions: {
-          total: totalAssertions,
-          passed: passedAssertions,
-          failed: failedAssertions,
-        },
-        warnings: totalWarnings,
-        consoleErrors: totalConsoleErrors,
-      },
+      summary: summarize(sceneReports),
+      runId: currentRunId(),
+      cancelled,
     }
 
     dashboardSend({
@@ -567,9 +565,7 @@ export class SceneRunner {
       timestamp: Date.now(),
       duration: report.duration,
       summary: report.summary,
-      // A run:stop broke the scene loop early — the summary above still reflects
-      // everything that ran, and `cancelled` marks why the run ended.
-      cancelled: this.controller?.isStopped ?? false,
+      cancelled,
     })
 
     // Record run for swarm trigger evaluation
