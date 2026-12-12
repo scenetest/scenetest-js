@@ -108,6 +108,17 @@ export class TeamManager {
   }
 
   /**
+   * Acquire the team at `teamIndex` for exclusive use.
+   * Returns false if that team is in use. Throws if the index is out of range.
+   */
+  acquireIndex(teamIndex: number): boolean {
+    this.getTeam(teamIndex)
+    if (this.inUse.has(teamIndex)) return false
+    this.inUse.add(teamIndex)
+    return true
+  }
+
+  /**
    * Wait for a team to become available.
    */
   async acquireWait(timeout = 60000): Promise<number> {

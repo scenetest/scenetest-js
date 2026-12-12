@@ -304,3 +304,38 @@ describe('TeamManager contextOptions passthrough', () => {
     expect(browser.newContext.mock.calls[0][0]).toEqual({ baseURL: 'http://localhost:3000' })
   })
 })
+
+describe('TeamManager.acquireIndex', () => {
+  const teams: ResolvedTeam[] = [
+    { actors: { user: { key: 'a' } }, meta: {} },
+    { actors: { user: { key: 'b' } }, meta: {} },
+  ]
+
+  it('acquires a free team at the given index', () => {
+    const manager = new TeamManager(teams)
+    expect(manager.acquireIndex(1)).toBe(true)
+    expect(manager.availableCount).toBe(1)
+    expect(manager.acquire()).toBe(0)
+  })
+
+  it('returns false when the team is in use', () => {
+    const manager = new TeamManager(teams)
+    expect(manager.acquireIndex(1)).toBe(true)
+    expect(manager.acquireIndex(1)).toBe(false)
+    expect(manager.availableCount).toBe(1)
+  })
+
+  it('throws for an out-of-range index', () => {
+    const manager = new TeamManager(teams)
+    expect(() => manager.acquireIndex(2)).toThrow('Invalid team index: 2')
+    expect(() => manager.acquireIndex(-1)).toThrow('Invalid team index: -1')
+    expect(manager.availableCount).toBe(2)
+  })
+
+  it('acquires the team again after release', () => {
+    const manager = new TeamManager(teams)
+    manager.acquireIndex(0)
+    manager.release(0)
+    expect(manager.acquireIndex(0)).toBe(true)
+  })
+})
