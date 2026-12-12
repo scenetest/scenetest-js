@@ -216,7 +216,7 @@ describe('actionsProjection', () => {
   it('pairs action:start/end into one row with duration, status, and stamped sceneId', () => {
     const rows = replay(actionsProjection(), [
       { type: 'action:start', timestamp: 10, runId: '1', actor: 'a', action: 'click', target: 'go', scene: 'login', teamIndex: 0 },
-      { type: 'action:end', timestamp: 25, runId: '1', actor: 'a', action: 'click', target: 'go', duration: 15 },
+      { type: 'action:end', timestamp: 25, runId: '1', actor: 'a', action: 'click', target: 'go', duration: 15, scene: 'login', teamIndex: 0 },
     ])
     expect([...rows.values()]).toHaveLength(1)
     expect(rows.get('1:0')).toMatchObject({
@@ -238,6 +238,31 @@ describe('actionsProjection', () => {
     ])
     expect(rows.get('1:0')).toMatchObject({ status: 'error', error: 'boom' })
     expect(rows.get('1:1')).toMatchObject({ status: 'running', endTime: null, sceneId: null })
+  })
+
+  it('pairs interleaved same-actor, same-action pairs of two teams by their stamped scene', () => {
+    const stamp = (teamIndex: number) => ({ runId: '1', actor: 'user', action: 'click', scene: 'checkout', teamIndex })
+    const rows = replay(actionsProjection(), [
+      { type: 'action:start', timestamp: 10, ...stamp(0) },
+      { type: 'action:start', timestamp: 11, ...stamp(1) },
+      { type: 'action:end', timestamp: 20, ...stamp(1), duration: 9, error: 'team 1 failed' },
+      { type: 'action:end', timestamp: 30, ...stamp(0), duration: 20 },
+    ])
+    expect(rows.get('1:0')).toMatchObject({ sceneId: '1:0:checkout', endTime: 30, duration: 20, status: 'success' })
+    expect(rows.get('1:1')).toMatchObject({ sceneId: '1:1:checkout', endTime: 20, duration: 9, status: 'error' })
+  })
+
+  it('pairs unstamped same-actor, same-action events by actor+action, as before stamping existed', () => {
+    const unstamped = { runId: '1', actor: 'user', action: 'click' }
+    const rows = replay(actionsProjection(), [
+      { type: 'action:start', timestamp: 10, ...unstamped },
+      { type: 'action:start', timestamp: 11, ...unstamped },
+      { type: 'action:end', timestamp: 20, ...unstamped, duration: 9 },
+      { type: 'action:end', timestamp: 30, ...unstamped, duration: 20 },
+    ])
+    // The second start overwrote the open slot, so the first row never closes.
+    expect(rows.get('1:0')).toMatchObject({ sceneId: null, status: 'running', endTime: null })
+    expect(rows.get('1:1')).toMatchObject({ sceneId: null, status: 'success', endTime: 20 })
   })
 
   it('ignores an action:end with no matching open start', () => {

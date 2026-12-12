@@ -58,6 +58,7 @@ function createTestActor(
     timeline,
     warnings,
     /* consoleErrors */ [],
+    /* sendEvent */ () => {},
     /* actionTimeout */ 5000,
     /* warnAfter */ 60000 // high so warnings don't fire during tests
   )
@@ -83,6 +84,7 @@ function createDeferredActor(role = 'user') {
     timeline,
     warnings,
     [],
+    () => {},
     5000,
     60000
   )

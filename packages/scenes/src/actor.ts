@@ -6,7 +6,7 @@ import { MessageBus } from './message-bus.js'
 import { resolveSelector, buildSelectorMissError } from './selectors.js'
 import { parseDslLines, parseAction, applyDslAction } from './dsl.js'
 import { findDevice } from './devices.js'
-import { dashboardSend } from './dashboard-reporter.js'
+import type { SceneEventSender } from './dashboard-reporter.js'
 import { settle } from './settle.js'
 import { waitForNewToast, claimStandingToasts, INTERACTIONS } from './toast.js'
 
@@ -79,6 +79,7 @@ class ActionChainImpl implements ActionChain {
     private bus: MessageBus,
     private timeline: TimelineEntry[],
     private warnings: ScriptWarning[],
+    private sendEvent: SceneEventSender,
     private actionTimeout: number,
     private warnAfter: number,
     private navigationMode: NavigationMode = 'pointer',
@@ -690,7 +691,7 @@ class ActionChainImpl implements ActionChain {
         }
       }, this.warnAfter)
 
-      dashboardSend({
+      this.sendEvent({
         type: 'action:start',
         timestamp: start,
         actor: this.actor.role,
@@ -702,7 +703,7 @@ class ActionChainImpl implements ActionChain {
         await this.executeWithWatchers(action)
         entry.duration = Date.now() - start
 
-        dashboardSend({
+        this.sendEvent({
           type: 'action:end',
           timestamp: Date.now(),
           actor: this.actor.role,
@@ -719,7 +720,7 @@ class ActionChainImpl implements ActionChain {
         entry.duration = Date.now() - start
         entry.error = err instanceof Error ? err.message : String(err)
 
-        dashboardSend({
+        this.sendEvent({
           type: 'action:end',
           timestamp: Date.now(),
           actor: this.actor.role,
@@ -794,6 +795,7 @@ export class SequentialActorHandleImpl implements SequentialActorHandle {
     private timeline: TimelineEntry[],
     private warnings: ScriptWarning[],
     private consoleErrors: ConsoleError[],
+    private sendEvent: SceneEventSender,
     private actionTimeout: number,
     private warnAfter: number,
     navigationMode: NavigationMode = 'pointer',
@@ -888,7 +890,7 @@ export class SequentialActorHandleImpl implements SequentialActorHandle {
   }
 
   private createChain(): ActionChainImpl {
-    return new ActionChainImpl(this, this.page, this.bus, this.timeline, this.warnings, this.actionTimeout, this.warnAfter, this.navigationMode, this.fuzzyFingers)
+    return new ActionChainImpl(this, this.page, this.bus, this.timeline, this.warnings, this.sendEvent, this.actionTimeout, this.warnAfter, this.navigationMode, this.fuzzyFingers)
   }
 
   openTo(url: string): ActionChain {
