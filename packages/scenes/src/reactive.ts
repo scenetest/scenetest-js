@@ -69,7 +69,8 @@ import { tabToElement, pressEnter, pressSpace, clearAndType, keyboardSelectOptio
 import { MessageBus } from './message-bus.js'
 import { resolveSelector, buildSelectorMissError } from './selectors.js'
 import { parseDslLines, parseAction, applyDslAction } from './dsl.js'
-import { registerScene, getCurrentSession } from './scene.js'
+import { registerScene } from './scene.js'
+import type { TeamSession } from './team-manager.js'
 import { findDevice } from './devices.js'
 import type { SceneEventSender } from './dashboard-reporter.js'
 import { settle } from './settle.js'
@@ -1244,16 +1245,25 @@ export function scene(name: string, options: SceneOptions, fn: SceneFn): void
 export function scene(name: string, fnOrOptions: SceneFn | SceneOptions, maybeFn?: SceneFn): void {
   const fn = typeof fnOrOptions === 'function' ? fnOrOptions : maybeFn!
   const options = typeof fnOrOptions === 'function' ? undefined : fnOrOptions
+  registerReactiveScene(name, options, (context) => fn(context))
+}
 
+/** A `SceneFn` that also receives its team session. Internal: the markdown loader uses it. */
+export type SessionSceneFn = (context: SceneContext, session: TeamSession) => void | Promise<void>
+
+/**
+ * Register a reactive scene whose body also receives the team session.
+ * Not part of the public API — authors use `scene()`.
+ */
+export function registerReactiveScene(
+  name: string,
+  options: SceneOptions | undefined,
+  fn: SessionSceneFn
+): void {
   // Register through the shared helper — the runner doesn't need to know
   // this scene is reactive.  The wrapper handles the three-phase execution
-  // and presents a uniform TestFn shape to the registry.
-  const wrappedFn = async (context: TestContext) => {
-    const session = getCurrentSession()
-    if (!session) {
-      throw new Error('scene() must be run inside the scene runner')
-    }
-
+  // and presents the registry's uniform entry shape.
+  const wrappedFn = async (context: TestContext, session: TeamSession) => {
     const reactiveActors: ConcurrentActorHandleImpl[] = []
     const actorRoles: string[] = []
 
@@ -1312,7 +1322,7 @@ export function scene(name: string, fnOrOptions: SceneFn | SceneOptions, maybeFn
 
     // Phase 1: Declaration — user code queues actions, nothing executes.
     //          actor() is synchronous so the scene body can be sync too.
-    const result = fn(sceneContext)
+    const result = fn(sceneContext, session)
     if (result && typeof (result as Promise<void>).then === 'function') {
       await result
     }

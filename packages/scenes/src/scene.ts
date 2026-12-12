@@ -10,7 +10,7 @@ import { TeamSession } from './team-manager.js'
  *   - `scene()` — reactive queue-building (see `reactive.ts`)
  *
  * The reactive `scene()` wraps its user fn into an async function so that
- * the runner sees a uniform `TestFn` shape regardless of authoring model.
+ * the runner sees one entry shape regardless of authoring model.
  */
 export const sceneRegistry: RegisteredScene[] = []
 
@@ -65,7 +65,7 @@ function captureCallSiteLine(): number | undefined {
  *
  * Not part of the public API — authors should use `test()` or `scene()`.
  */
-export function registerScene(name: string, fn: TestFn, options?: SceneOptions): void {
+export function registerScene(name: string, fn: RegisteredScene['fn'], options?: SceneOptions): void {
   const line = nextSceneLine ?? captureCallSiteLine()
   nextSceneLine = undefined
   sceneRegistry.push({
@@ -107,27 +107,7 @@ export function test(name: string, options: SceneOptions, fn: TestFn): void
 export function test(name: string, fnOrOptions: TestFn | SceneOptions, maybeFn?: TestFn): void {
   const fn = typeof fnOrOptions === 'function' ? fnOrOptions : maybeFn!
   const options = typeof fnOrOptions === 'function' ? undefined : fnOrOptions
-  registerScene(name, fn, options)
-}
-
-/**
- * Current session for scene execution
- */
-let currentSession: TeamSession | null = null
-
-/**
- * Set the current session for scene execution
- */
-export function setCurrentSession(session: TeamSession | null): void {
-  currentSession = session
-}
-
-/**
- * Get the current session. Used by `scene()` (reactive) to access session
- * internals during execution.
- */
-export function getCurrentSession(): TeamSession | null {
-  return currentSession
+  registerScene(name, (context) => fn(context), options)
 }
 
 /**
@@ -149,9 +129,6 @@ export async function runScene(
     team: session.meta,
   }
 
-  // Set current session for reactive scene() calls
-  setCurrentSession(session)
-
   let status: SceneReport['status'] = 'completed'
   let error: string | undefined
   let errorStack: string | undefined
@@ -160,7 +137,7 @@ export async function runScene(
   try {
     // Run with timeout
     await Promise.race([
-      registered.fn(context),
+      registered.fn(context, session),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(`Scene timeout after ${timeout}ms`)), timeout)
       }),
@@ -175,7 +152,6 @@ export async function runScene(
     errorStack = err instanceof Error ? err.stack : undefined
   } finally {
     clearTimeout(timer)
-    setCurrentSession(null)
   }
 
   // Build actor map for report
