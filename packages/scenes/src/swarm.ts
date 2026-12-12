@@ -211,6 +211,9 @@ export async function runSwarm(
         try {
           const session = await teamManager.createSession(
             task.teamIndex,
+            // Unstamped: swarm reuses the finished run's runId and sends no scene:start, so a
+            // stamp would attribute its events to that run's already-finished scene.
+            undefined,
             actionTimeout,
             warnAfter,
             baseUrl,

@@ -8,7 +8,7 @@ import { NavigationModeRotation } from './keyboard.js'
 import { DeviceRotation } from './devices.js'
 import { SequentialActorHandleImpl } from './actor.js'
 import { MessageBus } from './message-bus.js'
-import { dashboardSend } from './dashboard-reporter.js'
+import { dashboardSend, type SceneEventInput } from './dashboard-reporter.js'
 
 /**
  * Manages team assignment and lifecycle.
@@ -196,6 +196,7 @@ export class TeamManager {
    */
   async createSession(
     teamIndex: number,
+    sceneName: string | undefined,
     actionTimeout: number,
     warnAfter: number,
     baseUrl?: string,
@@ -213,6 +214,7 @@ export class TeamManager {
       resolved.actors,
       resolved.meta,
       teamIndex,
+      sceneName,
       actionTimeout,
       warnAfter,
       baseUrl,
@@ -257,6 +259,7 @@ export class TeamSession {
     private team: TeamConfig,
     meta: TeamMeta,
     readonly teamIndex: number,
+    readonly sceneName: string | undefined,
     readonly actionTimeout: number,
     readonly warnAfter: number,
     private baseUrl?: string,
@@ -273,6 +276,46 @@ export class TeamSession {
     // Default: capture errors
     this.consoleErrorMode = consoleErrors === false ? false : consoleErrors === 'warn' ? 'warn' : 'error'
     this.errorSelectors = errorSelectors
+  }
+
+  /**
+   * Send an event of this scene to the dashboard, stamped with `scene` and
+   * `teamIndex` so consumers attribute it without an actor+time-window guess.
+   * Without a `sceneName` the event goes unstamped. An arrow so actor handles
+   * can hold it unbound.
+   */
+  readonly sendEvent = (event: SceneEventInput): void => {
+    dashboardSend(
+      this.sceneName === undefined ? event : { ...event, scene: this.sceneName, teamIndex: this.teamIndex }
+    )
+  }
+
+  /**
+   * Collect the page's inline assertions into this session and stream each
+   * one to the dashboard.
+   */
+  private async exposeAssertionReporter(
+    page: Page,
+    role: string,
+    deviceName?: string,
+    navigationMode?: NavigationMode
+  ): Promise<void> {
+    await page.exposeFunction('__scenetest_report', (result: AssertionResult) => {
+      this.assertions.push({
+        ...result,
+        actor: role,
+        ...(deviceName ? { device: deviceName } : {}),
+        ...(navigationMode ? { navigationMode } : {}),
+      })
+
+      this.sendEvent({
+        type: 'assertion',
+        timestamp: result.timestamp || Date.now(),
+        actor: role,
+        description: result.description,
+        result: result.result,
+      })
+    })
   }
 
   /**
@@ -447,23 +490,7 @@ export class TeamSession {
     const deviceName = device?.name
     const navigationMode = navMode !== 'pointer' ? navMode : undefined
 
-    await page.exposeFunction('__scenetest_report', (result: AssertionResult) => {
-      const enriched = {
-        ...result,
-        actor: role,
-        ...(deviceName ? { device: deviceName } : {}),
-        ...(navigationMode ? { navigationMode } : {}),
-      }
-      this.assertions.push(enriched)
-
-      dashboardSend({
-        type: 'assertion',
-        timestamp: result.timestamp || Date.now(),
-        actor: role,
-        description: result.description,
-        result: result.result,
-      })
-    })
+    await this.exposeAssertionReporter(page, role, deviceName, navigationMode)
 
     // Wire console error listener
     this.wireConsoleListener(page, role)
@@ -514,18 +541,7 @@ export class TeamSession {
       const context = await this.browser.newContext(contextOptions)
       const page = await context.newPage()
 
-      await page.exposeFunction('__scenetest_report', (result: AssertionResult) => {
-        const enriched = { ...result, actor: role, ...(deviceName ? { device: deviceName } : {}) }
-        this.assertions.push(enriched)
-
-        dashboardSend({
-          type: 'assertion',
-          timestamp: result.timestamp || Date.now(),
-          actor: role,
-          description: result.description,
-          result: result.result,
-        })
-      })
+      await this.exposeAssertionReporter(page, role, deviceName)
 
       // Wire console error listener
       this.wireConsoleListener(page, role)
@@ -581,16 +597,7 @@ export class TeamSession {
     const deviceName = device?.name
     const navigationMode = navMode !== 'pointer' ? navMode : undefined
 
-    // Set up assertion collection
-    await page.exposeFunction('__scenetest_report', (result: AssertionResult) => {
-      const enriched = {
-        ...result,
-        actor: role,
-        ...(deviceName ? { device: deviceName } : {}),
-        ...(navigationMode ? { navigationMode } : {}),
-      }
-      this.assertions.push(enriched)
-    })
+    await this.exposeAssertionReporter(page, role, deviceName, navigationMode)
 
     // Wire console error listener
     this.wireConsoleListener(page, role)
@@ -608,6 +615,7 @@ export class TeamSession {
       this.timeline,
       this.warnings,
       this.consoleErrors,
+      this.sendEvent,
       this.actionTimeout,
       this.warnAfter,
       navMode,

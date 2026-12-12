@@ -39,6 +39,13 @@ function sceneKey(runId: string, teamIndex: number, name: string): string {
   return `${runId}:${teamIndex}:${name}`
 }
 
+/** The owning scene's id, or `null` when the producer did not stamp both `scene` and `teamIndex`. */
+function stampedSceneId(event: { runId: string; scene?: string; teamIndex?: number }): string | null {
+  return event.scene !== undefined && event.teamIndex !== undefined
+    ? sceneKey(event.runId, event.teamIndex, event.scene)
+    : null
+}
+
 export function scenesProjection(): RunProjection<SceneRow, string> {
   return {
     id: 'scenes',
@@ -126,10 +133,7 @@ export function assertionsProjection(): RunProjection<AssertionRecord, string> {
               description: event.description,
               result: event.result,
               timestamp: event.timestamp,
-              sceneId:
-                event.scene !== undefined && event.teamIndex !== undefined
-                  ? sceneKey(event.runId, event.teamIndex, event.scene)
-                  : null,
+              sceneId: stampedSceneId(event),
             },
           },
         ]
@@ -169,8 +173,9 @@ export function attributeToScene(
 /**
  * One row per DSL action, paired from its `action:start` / `action:end`. The
  * projection mints an id on start and updates the same row on end, tracking
- * open actions per `actor+action` (the stream carries no action id). `sceneId`
- * comes from a stamped `scene`/`teamIndex` on the start event when present;
+ * open actions per `actor+action`, and per scene when the events are stamped
+ * (the stream carries no action id). `sceneId` comes from a stamped
+ * `scene`/`teamIndex` on the start event when present;
  * otherwise the consumer attributes by actor+time-window like assertions.
  */
 export interface ActionRecord {
@@ -192,18 +197,17 @@ export interface ActionRecord {
 export function actionsProjection(): RunProjection<ActionRecord, string> {
   let next = 0
   const open = new Map<string, string>()
-  const openKey = (actor: string, action: string) => JSON.stringify([actor, action])
+  // Unstamped events keep the scene-less key, so streams from older producers pair as they always did.
+  const openKey = (sceneId: string | null, actor: string, action: string) =>
+    JSON.stringify(sceneId === null ? [actor, action] : [sceneId, actor, action])
   return {
     id: 'actions',
     getKey: (row) => row.id,
     project(event, get): Array<RowOp<ActionRecord, string>> {
       if (event.type === 'action:start') {
         const id = `${event.runId}:${next++}`
-        open.set(openKey(event.actor, event.action), id)
-        const sceneId =
-          event.scene !== undefined && event.teamIndex !== undefined
-            ? sceneKey(event.runId, event.teamIndex, event.scene)
-            : null
+        const sceneId = stampedSceneId(event)
+        open.set(openKey(sceneId, event.actor, event.action), id)
         return [
           {
             type: 'insert',
@@ -225,7 +229,7 @@ export function actionsProjection(): RunProjection<ActionRecord, string> {
         ]
       }
       if (event.type === 'action:end') {
-        const key = openKey(event.actor, event.action)
+        const key = openKey(stampedSceneId(event), event.actor, event.action)
         const id = open.get(key)
         if (id === undefined) return []
         open.delete(key)

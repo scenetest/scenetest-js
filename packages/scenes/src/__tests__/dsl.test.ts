@@ -51,6 +51,7 @@ function createTestActor(role = 'user') {
     timeline,
     warnings,
     [],
+    () => {},
     5000,
     60000
   )
@@ -448,6 +449,7 @@ describe('ConcurrentActorHandleImpl.dsl()', () => {
       timeline,
       warnings,
       [],
+      () => {},
       5000,
       60000
     )
@@ -462,6 +464,7 @@ describe('ConcurrentActorHandleImpl.dsl()', () => {
       timeline,
       warnings,
       [],
+      () => {},
       5000,
       60000
     )
@@ -502,6 +505,7 @@ describe('ConcurrentActorHandleImpl.dsl()', () => {
       timeline,
       warnings,
       [],
+      () => {},
       5000,
       60000
     )
@@ -546,6 +550,7 @@ describe('ConcurrentActorHandleImpl.dsl()', () => {
       timeline,
       warnings,
       [],
+      () => {},
       5000,
       60000
     )
@@ -574,6 +579,7 @@ describe('ConcurrentActorHandleImpl.dsl()', () => {
       timeline,
       warnings,
       [],
+      () => {},
       5000,
       60000
     )

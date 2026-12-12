@@ -63,7 +63,7 @@ describe('TeamSession storageState injection', () => {
 
     const manager = new TeamManager(teams)
     manager.setBrowser(browser as any)
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -81,7 +81,7 @@ describe('TeamSession storageState injection', () => {
 
     const manager = new TeamManager(teams)
     manager.setBrowser(browser as any)
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -106,7 +106,7 @@ describe('TeamSession storageState injection', () => {
 
     const manager = new TeamManager(teams)
     manager.setBrowser(browser as any)
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -140,7 +140,7 @@ describe('TeamSession storageState injection', () => {
 
     const manager = new TeamManager(teams)
     manager.setBrowser(browser as any)
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -174,7 +174,7 @@ describe('TeamSession storageState injection', () => {
 
     const manager = new TeamManager(teams)
     manager.setBrowser(browser as any)
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.createPage('user')
 
@@ -195,11 +195,11 @@ describe('TeamSession storageState injection', () => {
     manager.setBrowser(browser as any)
 
     // First session
-    const session1 = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session1 = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
     await session1.getActor('user')
 
     // Second session — same actor key should reuse cached warmup
-    const session2 = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session2 = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
     await session2.getActor('user')
 
     // 1 warmup context + 2 actor contexts = 3 total
@@ -234,7 +234,7 @@ describe('TeamManager contextOptions passthrough', () => {
     const manager = new TeamManager(teams())
     manager.setBrowser(browser as any)
     manager.setContextOptions({ permissions: ['clipboard-read', 'clipboard-write'] })
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -248,7 +248,7 @@ describe('TeamManager contextOptions passthrough', () => {
     const manager = new TeamManager(teams())
     manager.setBrowser(browser as any)
     manager.setContextOptions({ locale: 'fr-FR', offline: true })
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.createPage('user')
 
@@ -265,7 +265,7 @@ describe('TeamManager contextOptions passthrough', () => {
     manager.setDeviceRotation(new DeviceRotation([
       { name: 'Small', category: 'mobile', contextOptions: { viewport: { width: 390, height: 844 } } },
     ]))
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -283,7 +283,7 @@ describe('TeamManager contextOptions passthrough', () => {
     }])
     manager.setBrowser(browser as any)
     manager.setContextOptions({ permissions: ['clipboard-write'] })
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 
@@ -297,7 +297,7 @@ describe('TeamManager contextOptions passthrough', () => {
     const browser = mockBrowser()
     const manager = new TeamManager(teams())
     manager.setBrowser(browser as any)
-    const session = await manager.createSession(0, 5000, 500, 'http://localhost:3000')
+    const session = await manager.createSession(0, 'scene', 5000, 500, 'http://localhost:3000')
 
     await session.getActor('user')
 

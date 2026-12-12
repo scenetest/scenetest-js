@@ -65,6 +65,15 @@ export function currentRunId(): string {
   return _currentRunId
 }
 
+/** An event that belongs to one scene, so its producer can stamp `scene` and `teamIndex`. */
+export type SceneEventInput = Extract<
+  DashboardEventInput,
+  { type: 'action:start' | 'action:end' | 'assertion' | 'warning' }
+>
+
+/** Sends a scene's event, stamped with its owning scene. See `TeamSession.sendEvent`. */
+export type SceneEventSender = (event: SceneEventInput) => void
+
 export function dashboardSend(event: DashboardEventInput): void {
   if (event.type === 'run:start') _currentRunId = String(event.timestamp)
   const stamped = { ...event, runId: _currentRunId } as DashboardEvent

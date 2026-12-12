@@ -71,7 +71,7 @@ import { resolveSelector, buildSelectorMissError } from './selectors.js'
 import { parseDslLines, parseAction, applyDslAction } from './dsl.js'
 import { registerScene, getCurrentSession } from './scene.js'
 import { findDevice } from './devices.js'
-import { dashboardSend } from './dashboard-reporter.js'
+import type { SceneEventSender } from './dashboard-reporter.js'
 import { settle } from './settle.js'
 import { waitForNewToast, claimStandingToasts, INTERACTIONS } from './toast.js'
 
@@ -203,6 +203,7 @@ export class ConcurrentActorHandleImpl implements ConcurrentActorHandle {
     private timeline: TimelineEntry[],
     private warnings: ScriptWarning[],
     private consoleErrors: ConsoleError[],
+    private sendEvent: SceneEventSender,
     private actionTimeout: number,
     private warnAfter: number,
     navigationMode: NavigationMode = 'pointer',
@@ -956,7 +957,7 @@ export class ConcurrentActorHandleImpl implements ConcurrentActorHandle {
           warned = true
         }, this.warnAfter)
 
-        dashboardSend({
+        this.sendEvent({
           type: 'action:start',
           timestamp: start,
           actor: this.role,
@@ -968,7 +969,7 @@ export class ConcurrentActorHandleImpl implements ConcurrentActorHandle {
           await this.executeWithMonitors(action)
           entry.duration = Date.now() - start
 
-          dashboardSend({
+          this.sendEvent({
             type: 'action:end',
             timestamp: Date.now(),
             actor: this.role,
@@ -986,7 +987,7 @@ export class ConcurrentActorHandleImpl implements ConcurrentActorHandle {
           entry.duration = Date.now() - start
           entry.error = err instanceof Error ? err.message : String(err)
 
-          dashboardSend({
+          this.sendEvent({
             type: 'action:end',
             timestamp: Date.now(),
             actor: this.role,
@@ -1292,6 +1293,7 @@ export function scene(name: string, fnOrOptions: SceneFn | SceneOptions, maybeFn
           session.timeline,
           session.warnings,
           session.consoleErrors,
+          session.sendEvent,
           session.actionTimeout,
           session.warnAfter,
           navMode,
