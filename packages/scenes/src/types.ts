@@ -2,6 +2,7 @@ import type { Page, BrowserContext, Browser, BrowserContextOptions, LaunchOption
 import type { ScenetestConfig as BaseConfig } from '@scenetest/checks'
 import type { RunEvent, RunSummary, TeamMeta } from '@scenetest/protocol'
 import type { DeviceProfile } from './devices.js'
+import type { TeamSession } from './team-manager.js'
 
 export type { RunEvent, RunSummary }
 
@@ -979,7 +980,12 @@ export interface SceneOptions {
  */
 export interface RegisteredScene {
   name: string
-  fn: TestFn
+  /**
+   * The session is an argument, not module state, because scenes can run
+   * concurrently. `test()` and `scene()` wrap the user's function so it
+   * never receives the session.
+   */
+  fn: (context: TestContext, session: TeamSession) => Promise<void>
   file: string
   /** 1-indexed line in `file` where the scene declaration begins, when known. */
   line?: number

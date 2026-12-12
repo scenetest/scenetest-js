@@ -59,8 +59,8 @@
 import path from 'path'
 import type { ConcurrentActorHandle } from './types.js'
 import { parseAction, applyDslAction, getMacro, DSL_ACTIONS } from './dsl.js'
-import { scene as registerReactiveScene } from './reactive.js'
-import { sceneRegistry, setCurrentFile, getCurrentSession, setNextSceneLine } from './scene.js'
+import { registerReactiveScene } from './reactive.js'
+import { sceneRegistry, setCurrentFile, setNextSceneLine } from './scene.js'
 
 // ---------------------------------------------------------------------------
 // Intermediate representation
@@ -483,7 +483,7 @@ export function registerMarkdownScenes(
     const roles = [...new Set(mdScene.blocks.map(b => b.role))]
 
     setNextSceneLine(mdScene.line)
-    registerReactiveScene(mdScene.name, { roles }, ({ actor, team: teamMeta }) => {
+    registerReactiveScene(mdScene.name, { roles }, ({ actor, team: teamMeta }, session) => {
       // ── Phase 1: collect all unique roles and create actors ──────────
       const actors = new Map<string, ConcurrentActorHandle>()
 
@@ -499,8 +499,7 @@ export function registerMarkdownScenes(
 
       // Get full team config so [role.field] works for any team member,
       // even actors not declared as blocks in this scene
-      const session = getCurrentSession()
-      const teamActors = session?.getTeamConfig()
+      const teamActors = session.getTeamConfig()
 
       // ── Phase 2: apply actions to each actor block ──────────────────
       for (const block of mdScene.blocks) {
