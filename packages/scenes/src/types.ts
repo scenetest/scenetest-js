@@ -481,6 +481,29 @@ export interface RunReport {
   summary: RunSummary
   /** Present when this run was triggered by swarm mode */
   swarm?: SwarmReport
+  /** The `runId` its protocol events carry. Absent on merged reports. */
+  runId?: string
+  /** True when a `run:stop` ended the run before every scene ran. */
+  cancelled?: boolean
+  /** Present when the run selected one shard with `--shard <index>/<total>`. */
+  shard?: ShardInfo
+  /** Present on a report that `scenetest merge-reports` joined from shard reports. */
+  shards?: MergedShard[]
+}
+
+/** One share of the scenes, as `--shard <index>/<total>` selects it. 1-based. */
+export interface ShardInfo {
+  index: number
+  total: number
+}
+
+/** A shard report that `scenetest merge-reports` joined. */
+export interface MergedShard extends ShardInfo {
+  /** The shard report's file name. */
+  source: string
+  runId?: string
+  duration: number
+  cancelled?: boolean
 }
 
 // ─── Error Selector Types ────────────────────────────────────────────
@@ -1218,6 +1241,9 @@ export interface CLIOptions {
    * `SCENETEST_COMMAND_FILE`.
    */
   commandFile?: string
+
+  /** Run one share of the scenes, as `<index>/<total>` (1-based) */
+  shard?: string
 
   /** Config file path */
   config?: string

@@ -30,7 +30,9 @@ import {
   formatPromptOutput,
   type PromptType,
 } from './prompt-generator.js'
-import type { CLIOptions, RunReport } from './types.js'
+import { parseShard, orderSceneFiles, shardFileSuffix } from './shard.js'
+import { mergeReports, type MergeInput } from './merge-reports.js'
+import type { CLIOptions, RunReport, ShardInfo } from './types.js'
 
 // Read the version from package.json so `scenetest --version` always matches
 // the installed package instead of a hand-maintained literal that drifts.
@@ -86,10 +88,21 @@ program
   .option('--fuzzy-fingers', 'Enable fuzzy-finger touch behavior (simulates imprecise human touch ~1 in 5 clicks)')
   .option('--swarm', 'Force swarm mode: run all teams against all scenes to classify failures')
   .option('--team <name>', 'Restrict the run to a single team by name (matches team.meta.name)')
+  .option('--shard <index/total>', 'Run one share of the scenes, e.g. 2/4 for the second of four (merge the reports with `scenetest merge-reports`)')
   .option('--no-panel', 'Suppress the dev panel in the browser (useful for CI / headless runs)')
   .option('--sound', 'Enable terminal-bell sound feedback (1 bell pass, 2 fail, 3 finish)')
   .option('--no-sound', 'Disable terminal-bell sound feedback')
   .action(async (scenes: string[], options: CLIOptions) => {
+    let shard: ShardInfo | undefined
+    if (options.shard !== undefined) {
+      try {
+        shard = parseShard(options.shard)
+      } catch (err) {
+        console.error(`Error: ${(err as Error).message}`)
+        process.exit(1)
+      }
+    }
+
     try {
       // Load config and discover actor teams
       const { config, teams: allTeams } = await loadConfig(options.config)
@@ -150,6 +163,7 @@ program
       // Create runner
       const { SceneRunner, printSummary } = await loadRunner()
       const runner = new SceneRunner(config, teams)
+      if (shard) runner.setShard(shard)
 
       // Initialize browser
       await runner.init()
@@ -183,7 +197,7 @@ program
         let sceneFiles: string[] | undefined
 
         if (scenes.length > 0) {
-          sceneFiles = scenes.map((s) => path.resolve(s))
+          sceneFiles = orderSceneFiles(scenes.map((s) => path.resolve(s)))
         }
 
         if (options.swarm) {
@@ -197,7 +211,7 @@ program
 
             const report = await runner.runSwarmMode('manual')
             printSummary(report)
-            await writeReport(report, config.reportDir!, config.reportFormat!)
+            await writeReport(report, config.reportDir!, config.reportFormat!, shard)
             if (reportFailed(report)) exitCode = 1
           }
         } else {
@@ -207,8 +221,9 @@ program
           // driver's job, as dev does) — a one-shot process can't re-register
           // its module-cached scenes.
           const report = await runner.run(sceneFiles)
+          report.shard = shard
           printSummary(report)
-          await writeReport(report, config.reportDir!, config.reportFormat!)
+          await writeReport(report, config.reportDir!, config.reportFormat!, shard)
           if (reportFailed(report)) exitCode = 1
 
           // Check if swarm should auto-trigger
@@ -220,7 +235,7 @@ program
             }
 
             const swarmReport = await runner.runSwarmMode('auto', triggeringScenes)
-            await writeReport(swarmReport, config.reportDir!, config.reportFormat!)
+            await writeReport(swarmReport, config.reportDir!, config.reportFormat!, shard)
           }
         }
 
@@ -271,17 +286,22 @@ function reportFailed(report: RunReport): boolean {
  * written. `format: 'html'` is treated as a no-op + warning; `'both'` is
  * equivalent to `'json'`.
  */
+function fileTimestamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-')
+}
+
 async function writeReport(
   report: RunReport,
   dir: string,
-  format: 'html' | 'json' | 'both'
+  format: 'html' | 'json' | 'both',
+  shard: ShardInfo | undefined
 ): Promise<void> {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true })
   }
 
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const jsonPath = path.join(dir, `report-${timestamp}.json`)
+  const timestamp = fileTimestamp()
+  const jsonPath = path.join(dir, `report-${timestamp}${shardFileSuffix(shard)}.json`)
   fs.writeFileSync(jsonPath, JSON.stringify(report, null, 2))
   const id = path.basename(jsonPath, '.json')
   console.log(`Report written to: ${jsonPath}`)
@@ -295,6 +315,54 @@ async function writeReport(
   }
 }
 
+
+program
+  .command('merge-reports')
+  .description('Join the JSON reports of `--shard` runs into one report')
+  .argument('<dir>', 'Directory that holds the shard reports')
+  .option('--out <file>', 'Write the merged report here (default: <dir>/report-merged-<timestamp>.json)')
+  .action((dir: string, options: { out?: string }) => {
+    const inputs: MergeInput[] = []
+    const readErrors: string[] = []
+    let names: string[]
+    try {
+      names = fs.readdirSync(dir).filter((n) => /^report-.*\.json$/.test(n)).sort()
+    } catch (err) {
+      console.error(`Error: cannot read ${dir}: ${(err as Error).message}`)
+      process.exit(1)
+    }
+    for (const name of names) {
+      try {
+        inputs.push({ source: name, report: JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) })
+      } catch (err) {
+        readErrors.push(`${name} is not a readable JSON report: ${(err as Error).message}`)
+      }
+    }
+
+    const { report, errors, skipped } = mergeReports(inputs)
+    for (const { source, reason } of skipped) console.log(`Skipped ${source} (${reason})`)
+    const allErrors = [...readErrors, ...errors]
+    if (allErrors.length > 0 || !report) {
+      for (const message of allErrors) console.error(`Error: ${message}`)
+      console.error('No merged report written.')
+      process.exit(1)
+    }
+
+    const timestamp = fileTimestamp()
+    const outPath = options.out ?? path.join(dir, `report-merged-${timestamp}.json`)
+    fs.mkdirSync(path.dirname(outPath), { recursive: true })
+    fs.writeFileSync(outPath, JSON.stringify(report, null, 2))
+    const { summary } = report
+    console.log(
+      `Merged ${report.shards!.length} shard report(s): ${summary.completed}/${summary.scenes} scenes completed, ` +
+        `${summary.assertions.passed}/${summary.assertions.total} assertions passed`
+    )
+    console.log(`Report written to: ${outPath}`)
+    if (report.cancelled) {
+      console.error('Error: a shard was stopped before every scene ran, so the merged report is incomplete.')
+    }
+    if (reportFailed(report) || report.cancelled) process.exit(1)
+  })
 
 program
   .command('install')
