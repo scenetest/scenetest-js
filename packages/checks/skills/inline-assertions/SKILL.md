@@ -120,6 +120,9 @@ useCheck(() => {
   `server` object from `scenetest/config.ts`. Use `should()` inside it.
 - `withData()` collects browser-side data to send to the server. Keep it
   serializable.
+- `serverFn` runs in the Vite dev server. Under `vite preview --mode test`
+  (any mode other than `production`), each `serverCheck()` reports a failed
+  assertion that says it needs the dev server.
 
 ## Production stripping rules (critical)
 

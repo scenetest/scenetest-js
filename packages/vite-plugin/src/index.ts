@@ -1,7 +1,7 @@
 import type { Plugin, ViteDevServer } from 'vite'
 import { version as viteVersion } from 'vite'
 import { execSync } from 'child_process'
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, resolve } from 'path'
 import { stripScenetest } from './strip.js'
@@ -285,6 +285,24 @@ export function scenetest(options: ScenetestPluginOptions = {}): Plugin {
       // Install the scenetest middleware for handling RPC requests
       server.middlewares.use(
         createScenetestMiddleware(server, root, { serverCheckTimeout: options.serverCheckTimeout })
+      )
+    },
+
+    configurePreviewServer(previewServer) {
+      // Vite skips its own missing-build-output error as soon as any plugin
+      // defines this hook, so the check lives here.
+      const outDir = resolve(previewServer.config.root, previewServer.config.build.outDir)
+      if (!existsSync(outDir)) {
+        throw new Error(`The directory "${outDir}" does not exist. Did you build your project?`)
+      }
+      // `vite preview` does not know the mode the build used: without its own
+      // `--mode`, it runs in 'production', so a test build previewed without
+      // `--mode test` gets no routes either.
+      if (mode === 'production' || shouldStrip) return
+      previewServer.middlewares.use(createScenetestMiddleware(null, root))
+      console.log(
+        `[vite-plugin-scenetest] ${mode} mode preview - live dashboard at /__scenetest; ` +
+          'serverCheck() needs the dev server'
       )
     },
 

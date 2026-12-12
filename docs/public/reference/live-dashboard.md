@@ -21,6 +21,19 @@ Dashboard: http://localhost:5173/__scenetest
 
 You can also open it from the floating dev panel — click the **dashboard** button in the action bar.
 
+## Running Against a Vite Build
+
+Scenes can run against a Vite build served by `vite preview`. The Vite build keeps the inline checks if its mode is not `production`:
+
+```bash
+vite build --mode test
+vite preview --mode test
+```
+
+Pass the same `--mode` to `vite preview`. Without it, `vite preview` runs in `production` mode, and the plugin adds no `/__scenetest` routes. The plugin also adds none if `strip` is set.
+
+Under `vite preview`, the dashboard and the run controls work as they do on the dev server. `serverCheck()` needs the dev server, so each `serverCheck()` reports a failed assertion that says so. `should()` and `failed()` run in the browser and work in both setups.
+
 ## How It Works
 
 The CLI runner and Vite dev server are separate processes. They communicate via HTTP:
