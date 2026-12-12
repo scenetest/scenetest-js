@@ -147,7 +147,22 @@ async function createServerModuleLoader(server: ViteDevServer): Promise<ServerMo
 }
 
 /**
+ * The `/__scenetest/run` answer when no dev server is attached. The extracted
+ * serverCheck() functions exist only in the dev server's in-memory registry
+ * (filled as it transforms source files), so a preview server has none to run.
+ */
+export const SERVER_CHECK_NEEDS_DEV_SERVER =
+  'serverCheck() needs the Vite dev server. This app is served by `vite preview`, ' +
+  'which cannot run the server functions that serverCheck() extracts. ' +
+  'Run the scenes against `vite` to use serverCheck().'
+
+/**
  * Create the scenetest middleware for handling RPC requests.
+ *
+ * Pass `null` for `server` to mount it on a server without a module graph
+ * (`vite preview`). Every route except `/__scenetest/run` works the same;
+ * `/__scenetest/run` answers each serverCheck() with a fail result that
+ * names the cause.
  *
  * Observer and recorder modules are served via Vite's resolveId hook
  * (see index.ts) — not through middleware. This avoids fs.allow issues
@@ -159,7 +174,7 @@ async function createServerModuleLoader(server: ViteDevServer): Promise<ServerMo
  * or networks. See README.md "Security Considerations" for details.
  */
 export function createScenetestMiddleware(
-  server: ViteDevServer,
+  server: ViteDevServer | null,
   root: string,
   options: {
     reportsDir?: string
@@ -267,10 +282,11 @@ export function createScenetestMiddleware(
   // Module loader for serverFns + config: created lazily on the first RPC,
   // then reused for every request (the module runner keeps its own cache).
   let moduleLoaderPromise: Promise<ServerModuleLoader> | null = null
-  const getModuleLoader = (): Promise<ServerModuleLoader> => {
-    if (!moduleLoaderPromise) moduleLoaderPromise = createServerModuleLoader(server)
+  const getModuleLoader = (devServer: ViteDevServer): Promise<ServerModuleLoader> => {
+    if (!moduleLoaderPromise) moduleLoaderPromise = createServerModuleLoader(devServer)
     return moduleLoaderPromise
   }
+  let warnedNoDevServer = false
 
   return async (req, res, next) => {
     // ── Dev dashboard: the built app, served as static files ──
@@ -473,6 +489,18 @@ export function createScenetestMiddleware(
       res.end(body)
     }
 
+    if (!server) {
+      if (!warnedNoDevServer) {
+        warnedNoDevServer = true
+        console.warn(`[vite-plugin-scenetest] ${SERVER_CHECK_NEEDS_DEV_SERVER}`)
+      }
+      respond({
+        success: true,
+        results: [failResult(`${title}: ${SERVER_CHECK_NEEDS_DEV_SERVER}`, { id })],
+      })
+      return
+    }
+
     type ServerCheckFn = (
       server: ServerContext,
       data: unknown,
@@ -482,7 +510,7 @@ export function createScenetestMiddleware(
     // Load the virtual module containing all serverFns
     let serverFn: ServerCheckFn | undefined
     try {
-      const loadModule = await getModuleLoader()
+      const loadModule = await getModuleLoader(server)
       const virtualModule = await loadModule(VIRTUAL_MODULE_ID)
       const assertions = virtualModule.assertions as Record<string, ServerCheckFn>
       serverFn = assertions[id]
@@ -512,7 +540,7 @@ export function createScenetestMiddleware(
     try {
       let configLoadFailed = false
       let configLoadError: unknown
-      const loadModule = await getModuleLoader()
+      const loadModule = await getModuleLoader(server)
       const config = await loadConfig(root, async (configId) => {
         try {
           return await loadModule(configId)

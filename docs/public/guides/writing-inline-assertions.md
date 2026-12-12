@@ -163,6 +163,8 @@ The `serverCheck()` function:
 2. Runs a callback in the test runner context with access to server functions
 3. Allows you to use `should()` inside to make assertions
 
+The callback runs in the Vite dev server. If the app is served by `vite preview --mode test` (or any mode other than `production`), each `serverCheck()` reports a failed assertion that says it needs the dev server.
+
 ### Configuring Server Functions
 
 Define server functions in your scenetest config:
