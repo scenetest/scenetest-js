@@ -156,13 +156,14 @@ export async function runScene(
   let error: string | undefined
   let errorStack: string | undefined
 
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     // Run with timeout
     await Promise.race([
       registered.fn(context),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`Scene timeout after ${timeout}ms`)), timeout)
-      ),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Scene timeout after ${timeout}ms`)), timeout)
+      }),
     ])
   } catch (err) {
     if (err instanceof Error && err.message.includes('timeout')) {
@@ -173,6 +174,7 @@ export async function runScene(
     error = err instanceof Error ? err.message : String(err)
     errorStack = err instanceof Error ? err.stack : undefined
   } finally {
+    clearTimeout(timer)
     setCurrentSession(null)
   }
 
