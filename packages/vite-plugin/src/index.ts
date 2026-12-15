@@ -79,12 +79,14 @@ function createCspMiddleware(directives: CspDirectives): Connect.NextHandleFunct
 // Minimum vite version per major known to patch currently-disclosed advisories.
 // Review against https://github.com/vitejs/vite/security/advisories roughly every
 // few months; see "Tracking vite security advisories" in CLAUDE.md.
-// Last reviewed: 2026-04.
+// Last reviewed: 2026-12.
 const MIN_SECURE_VITE_BY_MAJOR: Record<number, string> = {
   5: '5.4.21',
   6: '6.4.2',
-  7: '7.3.2',
-  8: '8.0.5',
+  7: '7.3.7',
+  // 8.1.6 and 8.2.4 are patched too, but 8.2.0–8.2.3 are not, so one floor
+  // per major has to sit at the newest line's fix and warns those two.
+  8: '8.3.3',
 }
 
 function compareSemver(a: string, b: string): number {
